@@ -17,7 +17,7 @@ OLED face with buttons.
   - `esp_keeper.py` — releases DTR/RTS on the CH340 boards (skips the FTDI camera).
 - **`esp32-cam/`** — ESP32-CAM firmware serving `/stream` (MJPEG) and `/jpg` — the
   assistant's eyes. Uses `shared/` for WiFi provisioning.
-- **`shared/`** — git submodule → [`htsn-shared`](https://github.com/Dom1n1k9/htsn-shared).
+- **`shared/`** — vendored shared ESP-IDF components (provisioning/OTA/version).
 - **`docs/boards.md`** — board/MAC map.
 
 ## Device firmware note
@@ -27,7 +27,7 @@ and the **camera** firmware; boards talk to the brain over MQTT/HTTP.
 
 ## Setup
 ```
-git clone --recurse-submodules https://github.com/Dom1n1k9/ai-home-assistant.git
+git clone https://github.com/SMK-Services/ai-home-assistant.git
 pip install faster-whisper piper-tts requests paho-mqtt pillow
 # env: MQTT_HOST/USER/PASS, DEVICE_ID=esp32-01, OLLAMA_URL, LLM_MODEL,
 #      WHISPER_MODEL, PIPER_BIN, PIPER_MODEL, CAM_URL, VLM_MODEL, VLM_URL
