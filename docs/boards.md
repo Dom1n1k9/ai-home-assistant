@@ -3,8 +3,8 @@
 | Board | Role | Hardware | MAC |
 |---|---|---|---|
 | **esp32-01** | sensor **+ voice** board | BME280 + SSD1306 128x64 OLED (I2C 21/22), INMP441 mic, MAX98357A speaker, K1-K4 buttons, PIR, light | (esp32-01)  |
-| **esp32-02** | **actor / motor-control** board | HC-SR04 + SG90 pan servo (TRIG=GPIO13, ECHO=GPIO14 via 1k/2k divider, SERVO=GPIO18); TB6612 motors to be added | **20:50:0d:da:e5:8c** |
-| esp32-cam | vision board | OV2640 + 4MB PSRAM, `/stream` + `/jpg` | 1c:c3:ab:fa:ea:48 |
+| **esp32-02** | **actor / motor-control** board | HC-SR04 + SG90 pan servo (TRIG=GPIO13, ECHO=GPIO14 via 1k/2k divider, SERVO=GPIO18); TB6612 motors to be added | **<esp32-02-mac>** |
+| esp32-cam | vision board | OV2640 + 4MB PSRAM, `/stream` + `/jpg` | <esp32-cam-mac> |
 
 Notes
 - Build per board (device id is fixed at build time):
