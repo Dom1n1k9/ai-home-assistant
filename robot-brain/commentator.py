@@ -51,14 +51,14 @@ CAM_URL = os.environ.get("CAM_URL", "")
 VLM_MODEL = os.environ.get("VLM_MODEL", "moondream")
 VLM_URL = os.environ.get("VLM_URL", OLLAMA_URL)
 VISION_MOTION = os.environ.get("VISION_MOTION", "1") == "1"
-VM_INTERVAL = float(os.environ.get("VM_INTERVAL", "6"))
+VM_INTERVAL = float(os.environ.get("VM_INTERVAL", "3"))
 VM_THRESHOLD = float(os.environ.get("VM_THRESHOLD", "14"))
-VM_COOLDOWN = float(os.environ.get("VM_COOLDOWN", "45"))
+VM_COOLDOWN = float(os.environ.get("VM_COOLDOWN", "20"))
 MOTION_COOLDOWN = float(os.environ.get("MOTION_COOLDOWN", "120"))
 
 SENSORS = {}
 MOTION = {"flag": False}
-VM = {"trigger": 0.0}
+VM = {"pir": 0.0, "vis": 0.0}
 
 PERSONA = ("You are a sarcastic, foul-mouthed home robot talking to your human. "
            "You may swear and be rude for comedy. NEVER say your own name or the word 'Piper'.")
@@ -235,7 +235,7 @@ def two_lines(text, width=16):
 def speak(client, text, force=False):
     if not force:
         try:
-            if time.time() - os.path.getmtime("/tmp/convo_active") < 20:
+            if time.time() - os.path.getmtime("/tmp/convo_active") < 8:
                 print("[commentator] convo active, skip")
                 return
         except OSError:
@@ -270,10 +270,10 @@ def vision_motion_loop(client):
             continue
         if baseline is not None:
             diff = sum(abs(a - b) for a, b in zip(cur, baseline)) / len(cur)
-            if diff >= VM_THRESHOLD and (time.time() - VM["trigger"]) > VM_COOLDOWN:
-                VM["trigger"] = time.time()
+            if diff >= VM_THRESHOLD and (time.time() - VM["vis"]) > VM_COOLDOWN:
+                VM["vis"] = time.time()
                 print(f"[commentator] vision motion diff={diff:.1f}")
-                speak(client, motion_comment(), force=True)
+                speak(client, motion_comment())   # respects active conversation
                 baseline = cur
                 continue
         baseline = cur
@@ -301,9 +301,9 @@ def main():
     while True:
         if MOTION["flag"]:
             MOTION["flag"] = False
-            if (time.time() - VM["trigger"]) > MOTION_COOLDOWN:
-                VM["trigger"] = time.time()
-                speak(client, motion_comment(), force=True)
+            if (time.time() - VM["pir"]) > MOTION_COOLDOWN:
+                VM["pir"] = time.time()
+                speak(client, motion_comment())   # respects active conversation
         now = time.time()
         if now >= next_report:
             speak(client, periodic_comment())

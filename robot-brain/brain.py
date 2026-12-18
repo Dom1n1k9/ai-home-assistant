@@ -54,7 +54,7 @@ _SPEAK_LOCK = threading.Lock()
 _STT_LOCK = threading.Lock()   # only one whisper at a time (avoid CPU thrash)
 _CONVO = threading.Lock()
 _CONVO_STATE = {"busy": False, "last": 0.0}
-_COOLDOWN = 6.0                 # ignore new speech this long after a reply
+_COOLDOWN = 2.5                 # ignore new speech this long after a reply
 _WHISPER = None
 
 
@@ -388,6 +388,22 @@ QUIPS = [
 ]
 
 
+def _warmup():
+    try:
+        buf = io.BytesIO()
+        import wave
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(16000)
+            wf.writeframes(b"\x00\x00" * 8000)
+        stt(buf.getvalue())          # load faster-whisper so the first real turn is fast
+    except Exception as e:
+        print(f"[brain] warmup stt err: {e}")
+    try:
+        llm("hi", 4)                 # warm qwen so replies are instant
+    except Exception as e:
+        print(f"[brain] warmup llm err: {e}")
+
+
 def _startup_greeting(client):
     for _ in range(60):
         try:
@@ -408,6 +424,7 @@ def _startup_greeting(client):
 
 def main():
     _preload_piper()
+    threading.Thread(target=_warmup, daemon=True).start()
     global CLIENT
     print(f"[brain] HTTP {BRAIN_IP}:{HTTP_PORT} serving {AUDIO_DIR}")
     start_http_server()
