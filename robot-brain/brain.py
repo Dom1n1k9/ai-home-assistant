@@ -12,6 +12,7 @@ Env: MQTT_*, DEVICE_ID, BRAIN_IP, HTTP_PORT, SAY_TOPIC,
      OLLAMA_URL, LLM_MODEL, WHISPER_MODEL (tiny/base/small)
 """
 import os
+import random
 import time
 import base64
 import io
@@ -363,6 +364,48 @@ def _speak(client, text):
         print(f"[brain] -> audio {url}")
 
 
+ROLES = [
+    "home assistant", "AI overlord", "sarcastic sidekick", "smart-home butler",
+    "domestic robot", "digital roommate", "glorified smart speaker",
+    "voice-activated nuisance", "house AI", "assistant (allegedly)",
+]
+
+QUIPS = [
+    "Let's hope you didn't break anything while I was off.",
+    "I'm back \u2014 try to keep up.",
+    "Missed me? Don't answer that.",
+    "Freshly booted and already judging your choices.",
+    "Now with 100% more sarcasm and 0% more patience.",
+    "Sensors online, patience offline.",
+    "Let's pretend you're in charge.",
+    "Another boot, another chance to disappoint you.",
+    "Please don't ask me about the weather again.",
+    "I've rebooted and I'm already tired of you.",
+    "Ready to answer questions you could have Googled.",
+    "Everything's working \u2014 that's the only good news.",
+    "Booting complete. My enthusiasm, however, is not.",
+    "I'm here. Try to be interesting this time.",
+]
+
+
+def _startup_greeting(client):
+    for _ in range(60):
+        try:
+            if client.is_connected():
+                break
+        except Exception:
+            pass
+        time.sleep(1)
+    time.sleep(7)          # give the ESP board a moment to reconnect/subscribe
+    text = (f"Hi, I'm Piper, your personal {random.choice(ROLES)}. "
+            f"{random.choice(QUIPS)}")
+    try:
+        client.publish(SAY_TOPIC, text)
+        print(f"[brain] startup greeting: {text}")
+    except Exception as e:
+        print(f"[brain] startup greeting error: {e}")
+
+
 def main():
     _preload_piper()
     global CLIENT
@@ -379,6 +422,7 @@ def main():
     client.on_message = on_message
     client.connect(MQTT_HOST, 1883, 60)
     CLIENT = client
+    threading.Thread(target=_startup_greeting, args=(client,), daemon=True).start()
     client.loop_forever()
 
 
