@@ -20,6 +20,7 @@
 #include "esp_system.h"
 #include "esp_http_server.h"
 #include "esp_timer.h"
+#include "esp_ota_ops.h"
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "mqtt_client.h"
@@ -580,7 +581,6 @@ static void mqtt_event(void *handler_args, esp_event_base_t base, int32_t event_
         /* motion-driven recording: listen to the sensor node's shared feeds */
         esp_mqtt_client_subscribe(g_mqtt, "tsn/fx/data", 0);
         esp_mqtt_client_subscribe(g_mqtt, "tsn/sensors/event", 0);
-        esp_mqtt_client_register_event(g_mqtt, MQTT_EVENT_DATA, mqtt_data, NULL);
         char buf[192];
         snprintf(buf, sizeof(buf),
                  "{\"id\":\"%s\",\"fw\":\"%s\",\"ip\":\"%s\",\"kind\":\"cam\"}",
@@ -646,7 +646,12 @@ static esp_err_t mqtt_start(void) {
     };
     g_mqtt = esp_mqtt_client_init(&cfg);
     if (!g_mqtt) return ESP_FAIL;
+    /* Register all event handlers BEFORE start: esp_mqtt_client_register_event
+     * is esp_event_handler_register_with under the hood and must NOT be called
+     * from inside an esp-mqtt event callback (re-entrant handler-list mutation
+     * deadlocks the event loop on the first CONNECT). */
     esp_mqtt_client_register_event(g_mqtt, ESP_EVENT_ANY_ID, mqtt_event, NULL);
+    esp_mqtt_client_register_event(g_mqtt, MQTT_EVENT_DATA, mqtt_data, NULL);
     esp_mqtt_client_start(g_mqtt);
     return ESP_OK;
 }
@@ -767,6 +772,11 @@ void app_main(void) {
     camera_init();
     sd_init();
 
+    /* Confirm this boot to the OTA bootloader (see esp32-agent): without it an
+     * OTA-updated image is rolled back on the next reboot cycle. Placed after
+     * camera/SD init so a boot parked in provisioning does NOT confirm. */
+    (void)esp_ota_mark_app_valid_cancel_rollback();
+
     xTaskCreatePinnedToCore(rec_led_task, "cam_recled", 2048, NULL, 4, NULL, 1);
 
     esp_netif_init();
@@ -783,11 +793,18 @@ void app_main(void) {
     wifi_start(wifi_ssid, wifi_pass);
 
     /* main loop: debounce FX motion and fire a 30 s recording when triggered */
+    esp_log_level_set("mqtt_client", ESP_LOG_DEBUG);
+    int hb = 0;
     while (1) {
         if (g_motion_seen) {
             /* start a clip if we are not already recording */
             if (!g_rec_active) cam_motion_trigger();
             else g_motion_seen = 0;
+        }
+        if (++hb >= 100) { /* 5 s heartbeat: proves the main loop is alive */
+            hb = 0;
+            ESP_LOGI(TAG, "alive: heap=%u mqtt=%s",
+                     (unsigned)esp_get_free_heap_size(), g_mqtt ? "init" : "none");
         }
         vTaskDelay(pdMS_TO_TICKS(50));
     }
