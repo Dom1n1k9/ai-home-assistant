@@ -169,8 +169,10 @@ static void camera_init(void) {
     }
     sensor_t *s = esp_camera_sensor_get();
     if (s->id.PID == OV2640_PID) {
+        /* The CAM sits upside down on the pan/tilt head, so rotate the frame
+         * 180 deg: vertical + horizontal flip. */
         s->set_vflip(s, 1);
-        s->set_hmirror(s, 0);
+        s->set_hmirror(s, 1);
         s->set_brightness(s, 1);
         s->set_saturation(s, 2);
     }
