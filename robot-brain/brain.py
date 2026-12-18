@@ -55,6 +55,9 @@ _STT_LOCK = threading.Lock()   # only one whisper at a time (avoid CPU thrash)
 _CONVO = threading.Lock()
 _CONVO_STATE = {"busy": False, "last": 0.0}
 _COOLDOWN = 2.5                 # ignore new speech this long after a reply
+_ASM_LOCK = threading.Lock()
+_ASM = {"pcm": bytearray(), "timer": None}
+_ASM_GAP = float(os.environ.get("CHUNK_GAP", "2.2"))   # pause (s) before finalizing an utterance
 _WHISPER = None
 
 
@@ -302,6 +305,53 @@ def _run_utterance(body):
             _CONVO_STATE["last"] = time.time()
 
 
+def _wav16k(pcm):
+    import struct
+    n = len(pcm)
+    hdr = (b"RIFF" + struct.pack("<I", 36 + n) + b"WAVE" + b"fmt " +
+           struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16) +
+           b"data" + struct.pack("<I", n))
+    return hdr + pcm
+
+
+def _finalize_utterance():
+    with _ASM_LOCK:
+        pcm = bytes(_ASM["pcm"])
+        _ASM["pcm"] = bytearray()
+        _ASM["timer"] = None
+    if not pcm:
+        return
+    with _CONVO:
+        if _CONVO_STATE["busy"] or (time.time() - _CONVO_STATE["last"]) < _COOLDOWN:
+            print(f"[brain] assembled {len(pcm)//32}ms dropped (busy/cooldown)")
+            return
+        _CONVO_STATE["busy"] = True
+    try:
+        open("/tmp/convo_active", "w").write(str(time.time()))
+    except Exception:
+        pass
+    threading.Thread(target=_run_utterance, args=(_wav16k(pcm),), daemon=True).start()
+
+
+def _ingest_chunk(body):
+    """Accumulate 1.5s mic chunks into one utterance; finalize after a pause."""
+    if len(body) <= 44:
+        return
+    with _ASM_LOCK:
+        _ASM["pcm"].extend(body[44:])
+        t = _ASM["timer"]
+        if t is not None:
+            t.cancel()
+        timer = threading.Timer(_ASM_GAP, _finalize_utterance)
+        timer.daemon = True
+        _ASM["timer"] = timer
+        timer.start()
+    try:
+        open("/tmp/convo_active", "w").write(str(time.time()))
+    except Exception:
+        pass
+
+
 def start_http_server():
     class Handler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
@@ -322,16 +372,7 @@ def start_http_server():
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b"ok")
-            with _CONVO:
-                if _CONVO_STATE["busy"] or (time.time() - _CONVO_STATE["last"]) < _COOLDOWN:
-                    print("[brain] /stt dropped (busy/cooldown)")
-                    return
-                _CONVO_STATE["busy"] = True
-            try:
-                open("/tmp/convo_active", "w").write(str(time.time()))
-            except Exception:
-                pass
-            threading.Thread(target=_run_utterance, args=(body,), daemon=True).start()
+            _ingest_chunk(body)
 
     httpd = http.server.ThreadingHTTPServer(("", HTTP_PORT), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
