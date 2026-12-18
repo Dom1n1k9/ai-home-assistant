@@ -14,6 +14,9 @@ OLED face with buttons.
   - `commentator.py` — 30-min sensor report + suggestions, occasional quips,
     PIR/camera (frame-diff) reactions (throttled), all sarcastic.
   - `caption.py` — camera → OLED captioner.
+  - `cam_tracker.py` — person tracker: VLM locates a person in the live frame and
+    drives the pan (D18) / tilt (D23) camera head on esp32-02 via
+    `tsn/cmd/esp32-02/servo {"deg":..,"tilt":..}`; parks home when empty.
   - `esp_keeper.py` — releases DTR/RTS on the CH340 boards (skips the FTDI camera).
 - **`esp32-cam/`** — ESP32-CAM firmware serving `/stream` (MJPEG) and `/jpg` — the
   assistant's eyes. Uses `shared/` for WiFi provisioning.
@@ -30,6 +33,7 @@ and the **camera** firmware; boards talk to the brain over MQTT/HTTP.
 git clone https://github.com/SMK-Services/ai-home-assistant.git
 pip install faster-whisper piper-tts requests paho-mqtt pillow
 # env: MQTT_HOST/USER/PASS, DEVICE_ID=esp32-01, OLLAMA_URL, LLM_MODEL,
-#      WHISPER_MODEL, PIPER_BIN, PIPER_MODEL, CAM_URL, VLM_MODEL, VLM_URL
+#      WHISPER_MODEL, PIPER_BIN, PIPER_MODEL, CAM_URL, TRACKER_CAM_URL,
+#      VLM_MODEL, VLM_URL
 # camera: cd esp32-cam && idf.py build
 ```
